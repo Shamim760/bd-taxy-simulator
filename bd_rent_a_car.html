@@ -706,14 +706,16 @@ canvas {
     function centerMapOnHome() {
       const home = districts.find(d => d.id === selectedDistrictId) || districts[0];
       centerOnDistrict(home);
-    }
 
     function centerOnDistrict(dist) {
-      zoom = 2.5; // Zoom into the district
-      panX = (canvas.width / 2) - (dist.x * canvas.width * zoom);
-      panY = (canvas.height / 2) - (dist.y * canvas.height * zoom);
-      renderLoop();
-    }
+  zoom = 2.5; // Zoom into the district
+  const w = canvas.width / dpr;
+  const h = canvas.height / dpr;
+  panX = (w / 2) - (dist.x * w * zoom);
+  panY = (h / 2) - (dist.y * h * zoom);
+  renderLoop();
+}
+
 let dpr = 1;
 
 function resizeCanvas() {
