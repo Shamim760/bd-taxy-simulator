@@ -714,13 +714,21 @@ canvas {
       panY = (canvas.height / 2) - (dist.y * canvas.height * zoom);
       renderLoop();
     }
+let dpr = 1;
 
-    // Canvas Resize & Mouse Interaction
-    function resizeCanvas() {
-      canvas.width = window.innerWidth;
-      canvas.height = window.innerHeight;
-      renderLoop();
-    }
+function resizeCanvas() {
+  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+
+  canvas.width = Math.round(w * dpr);
+  canvas.height = Math.round(h * dpr);
+  canvas.style.width = w + 'px';
+  canvas.style.height = h + 'px';
+
+  renderLoop();
+}
+
 
     window.addEventListener('resize', resizeCanvas);
 
