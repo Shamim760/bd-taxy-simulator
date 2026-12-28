@@ -1,0 +1,1047 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>BD TAXY SIMULATOR</title>
+  <style>
+    :root {
+      --bg: #0B0B12;
+      --surface: #151621;
+      --text: #F1F5F9;
+      --text-dim: #94A3B8;
+      --accent: #6C2BD9;
+      --accent-glow: rgba(108, 43, 217, 0.4);
+      --success: #10B981;
+      --warning: #F59E0B;
+      --error: #EF4444;
+      --border: #2A2D40;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      overflow: hidden;
+      width: 100vw;
+      height: 100vh;
+    }
+
+    #game-container {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      cursor: grab;
+    }
+    canvas:active { cursor: grabbing; }
+
+    /* HUD Header */
+    #hud-top {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 10px;
+      pointer-events: none;
+      background: linear-gradient(to bottom, rgba(11, 11, 18, 0.95), transparent);
+    }
+
+    .top-bar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      pointer-events: auto;
+    }
+
+    .brand-title {
+      font-size: 1.1rem;
+      font-weight: 800;
+      letter-spacing: 0.05em;
+      color: var(--text);
+      text-transform: uppercase;
+      text-shadow: 0 0 10px rgba(108, 43, 217, 0.6);
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .brand-title span { color: var(--accent); }
+
+    .stats-row {
+      display: flex;
+      gap: 8px;
+    }
+
+    .stat-pill {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+    }
+
+    .stat-pill.money { color: var(--success); }
+    .stat-pill.xp { color: var(--accent); }
+    .stat-pill.fuel { color: var(--warning); }
+
+    /* Division Scrollbar */
+    #division-bar {
+      display: flex;
+      gap: 6px;
+      overflow-x: auto;
+      padding-bottom: 2px;
+      pointer-events: auto;
+      scrollbar-width: none;
+    }
+    #division-bar::-webkit-scrollbar { display: none; }
+
+    .div-btn {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text-dim);
+      padding: 6px 14px;
+      border-radius: 8px;
+      font-size: 0.75rem;
+      font-weight: 600;
+      white-space: nowrap;
+      transition: all 0.2s;
+    }
+
+    .div-btn.active {
+      background: var(--accent);
+      border-color: #9D64FF;
+      color: #fff;
+    }
+
+    .div-btn.locked {
+      opacity: 0.4;
+      border-style: dashed;
+    }
+
+    /* Action Buttons HUD */
+    #hud-actions {
+      position: absolute;
+      top: 140px;
+      right: 15px;
+      z-index: 10;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .action-btn {
+      width: 46px;
+      height: 46px;
+      border-radius: 50%;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 1.2rem;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.4);
+      cursor: pointer;
+      position: relative;
+    }
+
+    .action-btn:active { transform: scale(0.95); }
+    .action-btn.active { border-color: var(--accent); color: var(--accent); }
+
+    /* GPS Pulsing Banner */
+    #gps-banner {
+      position: absolute;
+      bottom: 20px;
+      left: 50%;
+      transform: translateX(-50%);
+      background: rgba(108, 43, 217, 0.9);
+      color: #fff;
+      padding: 12px 20px;
+      border-radius: 999px;
+      font-size: 0.9rem;
+      font-weight: 700;
+      box-shadow: 0 8px 20px var(--accent-glow);
+      display: none;
+      align-items: center;
+      gap: 10px;
+      z-index: 15;
+      text-align: center;
+      white-space: nowrap;
+    }
+
+    /* Modals / Overlays */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,0.85);
+      backdrop-filter: blur(8px);
+      z-index: 50;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+
+    .modal {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      width: 100%;
+      max-width: 440px;
+      max-height: 85vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      box-shadow: 0 16px 40px rgba(0,0,0,0.5);
+    }
+
+    .modal-header {
+      padding: 20px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .modal-title { font-size: 1.2rem; font-weight: 700; }
+    .modal-body { padding: 20px; overflow-y: auto; flex: 1; }
+
+    .btn-close {
+      background: transparent;
+      border: none;
+      color: var(--text-dim);
+      font-size: 1.5rem;
+      cursor: pointer;
+    }
+
+    /* Garage Grid */
+    .car-card {
+      background: rgba(255,255,255,0.03);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      margin-bottom: 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .car-card.selected {
+      border-color: var(--accent);
+      background: rgba(108, 43, 217, 0.1);
+    }
+
+    .car-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+
+    .car-name { font-weight: 700; font-size: 1.05rem; }
+    .car-badge {
+      padding: 4px 8px;
+      border-radius: 6px;
+      font-size: 0.75rem;
+      font-weight: 700;
+      background: var(--border);
+    }
+
+    .car-specs {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+      font-size: 0.8rem;
+      color: var(--text-dim);
+      margin: 4px 0;
+    }
+
+    .car-btn {
+      width: 100%;
+      padding: 10px;
+      border-radius: 8px;
+      border: none;
+      font-weight: 700;
+      cursor: pointer;
+      font-size: 0.9rem;
+      transition: all 0.2s;
+    }
+
+    .car-btn.equip { background: var(--accent); color: #fff; }
+    .car-btn.buy { background: var(--success); color: #000; }
+    .car-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+
+    /* Trip Modal */
+    .trip-card {
+      background: rgba(0,0,0,0.3);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      margin-bottom: 10px;
+    }
+
+    .btn-primary {
+      width: 100%;
+      padding: 12px;
+      background: var(--accent);
+      border: none;
+      border-radius: 10px;
+      color: #fff;
+      font-weight: 700;
+      font-size: 1rem;
+      cursor: pointer;
+      box-shadow: 0 4px 12px var(--accent-glow);
+    }
+
+    /* Satellite & Dark Canvas toggle */
+    .map-controls {
+      position: absolute;
+      bottom: 20px;
+      right: 20px;
+      z-index: 10;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 4px;
+      display: flex;
+      gap: 4px;
+    }
+
+    .mode-btn {
+      padding: 8px 16px;
+      border-radius: 999px;
+      border: none;
+      background: transparent;
+      color: var(--text-dim);
+      font-weight: 600;
+      font-size: 0.85rem;
+      cursor: pointer;
+      transition: all 0.2s;
+    }
+
+    .mode-btn.active {
+      background: var(--accent);
+      color: #fff;
+    }
+
+    /* Toast Notification */
+    #toast {
+      position: absolute;
+      top: 90px;
+      left: 50%;
+      transform: translateX(-50%) translateY(-20px);
+      background: rgba(16, 185, 129, 0.95);
+      color: #000;
+      padding: 8px 16px;
+      border-radius: 8px;
+      font-weight: 700;
+      font-size: 0.85rem;
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.3s;
+      z-index: 100;
+    }
+    #toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+  </style>
+</head>
+<body>
+
+  <div id="game-container">
+    <!-- Top HUD -->
+    <div id="hud-top">
+      <div class="top-bar">
+        <div class="brand-title"><span>BD</span> TAXY SIMULATOR</div>
+        <div class="stats-row">
+          <div class="stat-pill money"><span>💰</span><span id="stat-money">15,000</span></div>
+          <div class="stat-pill xp"><span>⚡</span><span id="stat-xp">0</span></div>
+          <div class="stat-pill fuel"><span>⛽</span><span id="stat-fuel">100%</span></div>
+        </div>
+      </div>
+      <div id="division-bar"></div>
+    </div>
+
+    <!-- Main Canvas -->
+    <canvas id="mapCanvas"></canvas>
+
+    <!-- Map Theme Switcher -->
+    <div class="map-controls" id="sub-map-controls" style="display: none;">
+      <button class="mode-btn" id="btn-dark" onclick="switchDistrictMapMode('dark')">Dark Map</button>
+      <button class="mode-btn active" id="btn-sat" onclick="switchDistrictMapMode('satellite')">Satellite View</button>
+    </div>
+
+    <!-- Right Action HUD -->
+    <div id="hud-actions">
+      <button class="action-btn" onclick="openGarage()" title="Garage">🚗</button>
+      <button class="action-btn" onclick="requestGPSLocation()" title="GPS">📍</button>
+      <button class="action-btn active" onclick="centerMapOnHome()" title="Home">🏠</button>
+      <button class="action-btn" onclick="openTripsModal()" title="Trips">📋</button>
+    </div>
+
+    <!-- GPS Pulsing Banner -->
+    <div id="gps-banner">
+      <span>🌐 জিপিএস লকড:</span>
+      <span id="gps-district-name">আপনার জেলা</span>
+    </div>
+
+    <!-- Toast Notification -->
+    <div id="toast">ট্রিপ সম্পন্ন হয়েছে!</div>
+  </div>
+
+  <!-- Garage Modal -->
+  <div class="modal-backdrop" id="garageModal">
+    <div class="modal">
+      <div class="modal-header">
+        <div class="modal-title">🚗 গাড়ির গ্যারেজ</div>
+        <button class="btn-close" onclick="closeGarage()">&times;</button>
+      </div>
+      <div class="modal-body" id="garage-list"></div>
+    </div>
+  </div>
+
+  <!-- Regional Trip Booking Modal -->
+  <div class="modal-backdrop" id="tripModal">
+    <div class="modal">
+      <div class="modal-header">
+        <div class="modal-title">📋 ট্রিপ বুকিং ও আয়</div>
+        <button class="btn-close" onclick="closeTripModal()">&times;</button>
+      </div>
+      <div class="modal-body" id="trip-body">
+        <p id="trip-desc" style="color: var(--text-dim); margin-bottom: 12px;"></p>
+        <div class="trip-card">
+          <p id="trip-info" style="font-size: 0.95rem; font-weight: 600;"></p>
+        </div>
+        <button class="btn-primary" onclick="executeCurrentTrip()">যাত্রী পিকআপ ও ট্রিপ শুরু করুন</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // 64 Districts Core Data
+    const DIVISION_ORDER = [
+      "ঢাকা", "ময়মনসিংহ", "চট্টগ্রাম", "সিলেট", 
+      "রাজশাহী", "রংপুর", "খুলনা", "বরিশাল"
+    ];
+
+    const DIV_DISTRICT_COUNT = {
+      "ঢাকা": 13,
+      "ময়মনসিংহ": 4,
+      "চট্টগ্রাম": 11,
+      "সিলেট": 4,
+      "রাজশাহী": 8,
+      "রংপুর": 8,
+      "খুলনা": 10,
+      "বরিশাল": 6
+    };
+
+    const CARS = [
+      { id: "axio", name: "টয়োটা অ্যাক্সিও", badge: "স্ট্যান্ডার্ড", price: 0, speed: 2.2, fuelUse: 0.8, bonus: 1.0 },
+      { id: "premio", name: "টয়োটা প্রিমিও", badge: "প্রিমিয়াম", price: 80000, speed: 2.7, fuelUse: 0.6, bonus: 1.3 },
+      { id: "noah", name: "টয়োটা নোয়াহ", badge: "ফ্যামিলি", price: 160000, speed: 2.4, fuelUse: 0.9, bonus: 1.6 },
+      { id: "hiace", name: "টয়োটা হাইয়েস", badge: "হাই-প্রফিট", price: 280000, speed: 2.5, fuelUse: 1.1, bonus: 2.0 }
+    ];
+
+    // RAW 64 Districts Data
+    const RAW_DISTRICTS = [
+      // Dhaka (13)
+      { id: "dhaka", name_bn: "ঢাকা", division: "ঢাকা", unlocked: true, unlock_cost: 0, required_xp: 0, x: 0.48, y: 0.45, neighbors: ["gazipur", "narayanganj", "munshiganj", "manikganj", "tangail", "rajbari"] },
+      { id: "faridpur", name_bn: "ফরিদপুর", division: "ঢাকা", unlocked: false, unlock_cost: 45000, required_xp: 120, x: 0.43, y: 0.54, neighbors: ["rajbari", "madaripur", "gopalganj", "manikganj"] },
+      { id: "gazipur", name_bn: "গাজীপুর", division: "ঢাকা", unlocked: false, unlock_cost: 50000, required_xp: 150, x: 0.50, y: 0.38, neighbors: ["dhaka", "tangail", "mymensingh", "narsingdi", "narayanganj"] },
+      { id: "gopalganj", name_bn: "গোপালগঞ্জ", division: "ঢাকা", unlocked: false, unlock_cost: 42000, required_xp: 110, x: 0.42, y: 0.65, neighbors: ["faridpur", "madaripur", "pirojpur", "bagerhat", "narail"] },
+      { id: "kishoreganj", name_bn: "কিশোরগঞ্জ", division: "ঢাকা", unlocked: false, unlock_cost: 48000, required_xp: 140, x: 0.56, y: 0.34, neighbors: ["mymensingh", "netrokona", "sunamganj", "habiganj", "brahmanbaria", "narsingdi"] },
+      { id: "madaripur", name_bn: "মাদারীপুর", division: "ঢাকা", unlocked: false, unlock_cost: 40000, required_xp: 100, x: 0.46, y: 0.59, neighbors: ["faridpur", "shariatpur", "barishal", "gopalganj"] },
+      { id: "manikganj", name_bn: "মানিকগঞ্জ", division: "ঢাকা", unlocked: false, unlock_cost: 42000, required_xp: 110, x: 0.40, y: 0.46, neighbors: ["dhaka", "tangail", "sirajganj", "pabna", "rajbari", "faridpur"] },
+      { id: "munshiganj", name_bn: "মুন্সিগঞ্জ", division: "ঢাকা", unlocked: false, unlock_cost: 44000, required_xp: 120, x: 0.48, y: 0.51, neighbors: ["dhaka", "narayanganj", "shariatpur", "madaripur"] },
+      { id: "narayanganj", name_bn: "নারায়ণগঞ্জ", division: "ঢাকা", unlocked: false, unlock_cost: 52000, required_xp: 160, x: 0.52, y: 0.49, neighbors: ["dhaka", "gazipur", "narsingdi", "brahmanbaria", "cumilla", "munshiganj"] },
+      { id: "narsingdi", name_bn: "নরসিংদী", division: "ঢাকা", unlocked: false, unlock_cost: 46000, required_xp: 130, x: 0.54, y: 0.43, neighbors: ["gazipur", "kishoreganj", "brahmanbaria", "narayanganj"] },
+      { id: "rajbari", name_bn: "রাজবাড়ী", division: "ঢাকা", unlocked: false, unlock_cost: 38000, required_xp: 95, x: 0.36, y: 0.51, neighbors: ["manikganj", "faridpur", "magura", "jhenaidah", "kushtia", "pabna"] },
+      { id: "shariatpur", name_bn: "শরীয়তপুর", division: "ঢাকা", unlocked: false, unlock_cost: 41000, required_xp: 105, x: 0.49, y: 0.56, neighbors: ["munshiganj", "madaripur", "barishal", "chandpur"] },
+      { id: "tangail", name_bn: "টাঙ্গাইল", division: "ঢাকা", unlocked: false, unlock_cost: 47000, required_xp: 135, x: 0.44, y: 0.38, neighbors: ["jamalpur", "mymensingh", "gazipur", "dhaka", "manikganj", "sirajganj"] },
+
+      // Mymensingh (4)
+      { id: "mymensingh", name_bn: "ময়মনসিংহ", division: "ময়মনসিংহ", unlocked: false, unlock_cost: 50000, required_xp: 150, x: 0.52, y: 0.30, neighbors: ["sherpur", "jamalpur", "tangail", "gazipur", "kishoreganj", "netrokona"] },
+      { id: "jamalpur", name_bn: "জামালপুর", division: "ময়মনসিংহ", unlocked: false, unlock_cost: 42000, required_xp: 115, x: 0.46, y: 0.28, neighbors: ["kurigram", "sherpur", "mymensingh", "tangail", "bogura", "gaibandha"] },
+      { id: "netrokona", name_bn: "নেত্রকোণা", division: "ময়মনসিংহ", unlocked: false, unlock_cost: 40000, required_xp: 105, x: 0.58, y: 0.26, neighbors: ["mymensingh", "sherpur", "sunamganj", "kishoreganj"] },
+      { id: "sherpur", name_bn: "শেরপুর", division: "ময়মনসিংহ", unlocked: false, unlock_cost: 39000, required_xp: 100, x: 0.50, y: 0.26, neighbors: ["jamalpur", "mymensingh", "netrokona"] },
+
+      // Chattogram (11)
+      { id: "chattogram", name_bn: "চট্টগ্রাম", division: "চট্টগ্রাম", unlocked: false, unlock_cost: 95000, required_xp: 320, x: 0.69, y: 0.64, neighbors: ["feni", "khagrachari", "rangamati", "bandarban", "coxs-bazar"] },
+      { id: "bandarban", name_bn: "বান্দরবান", division: "চট্টগ্রাম", unlocked: false, unlock_cost: 70000, required_xp: 230, x: 0.70, y: 0.73, neighbors: ["chattogram", "rangamati", "coxs-bazar"] },
+      { id: "brahmanbaria", name_bn: "ব্রাহ্মণবাড়িয়া", division: "চট্টগ্রাম", unlocked: false, unlock_cost: 50000, required_xp: 150, x: 0.58, y: 0.44, neighbors: ["kishoreganj", "habiganj", "cumilla", "narayanganj", "narsingdi"] },
+      { id: "chandpur", name_bn: "চাঁদপুর", division: "চট্টগ্রাম", unlocked: false, unlock_cost: 48000, required_xp: 140, x: 0.55, y: 0.55, neighbors: ["munshiganj", "shariatpur", "lakshmipur", "noakhali", "cumilla"] },
+      { id: "coxs-bazar", name_bn: "কক্সবাজার", division: "চট্টগ্রাম", unlocked: false, unlock_cost: 110000, required_xp: 380, x: 0.68, y: 0.83, neighbors: ["chattogram", "bandarban"] },
+      { id: "cumilla", name_bn: "কুমিল্লা", division: "চট্টগ্রাম", unlocked: false, unlock_cost: 65000, required_xp: 210, x: 0.61, y: 0.51, neighbors: ["narayanganj", "brahmanbaria", "chandpur", "noakhali", "feni"] },
+      { id: "feni", name_bn: "ফেনী", division: "চট্টগ্রাম", unlocked: false, unlock_cost: 55000, required_xp: 175, x: 0.65, y: 0.55, neighbors: ["cumilla", "noakhali", "chattogram"] },
+      { id: "khagrachari", name_bn: "খাগড়াছড়ি", division: "চট্টগ্রাম", unlocked: false, unlock_cost: 62000, required_xp: 200, x: 0.71, y: 0.54, neighbors: ["chattogram", "rangamati"] },
+      { id: "lakshmipur", name_bn: "লক্ষ্মীপুর", division: "চট্টগ্রাম", unlocked: false, unlock_cost: 45000, required_xp: 130, x: 0.60, y: 0.60, neighbors: ["chandpur", "noakhali", "bhola"] },
+      { id: "noakhali", name_bn: "নোয়াখালী", division: "চট্টগ্রাম", unlocked: false, unlock_cost: 54000, required_xp: 170, x: 0.63, y: 0.58, neighbors: ["lakshmipur", "chandpur", "cumilla", "feni", "bhola"] },
+      { id: "rangamati", name_bn: "রাঙ্গামাটি", division: "চট্টগ্রাম", unlocked: false, unlock_cost: 68000, required_xp: 225, x: 0.74, y: 0.60, neighbors: ["khagrachari", "chattogram", "bandarban"] },
+
+      // Sylhet (4)
+      { id: "sylhet", name_bn: "সিলেট", division: "সিলেট", unlocked: false, unlock_cost: 90000, required_xp: 300, x: 0.72, y: 0.32, neighbors: ["sunamganj", "habiganj", "moulvibazar"] },
+      { id: "habiganj", name_bn: "হবিগঞ্জ", division: "সিলেট", unlocked: false, unlock_cost: 52000, required_xp: 165, x: 0.64, y: 0.36, neighbors: ["kishoreganj", "sunamganj", "moulvibazar", "brahmanbaria"] },
+      { id: "moulvibazar", name_bn: "মৌলভীবাজার", division: "সিলেট", unlocked: false, unlock_cost: 64000, required_xp: 205, x: 0.70, y: 0.38, neighbors: ["habiganj", "sylhet"] },
+      { id: "sunamganj", name_bn: "সুনামগঞ্জ", division: "সিলেট", unlocked: false, unlock_cost: 58000, required_xp: 185, x: 0.65, y: 0.28, neighbors: ["netrokona", "kishoreganj", "habiganj", "sylhet"] },
+
+      // Rajshahi (8)
+      { id: "rajshahi", name_bn: "রাজশাহী", division: "রাজশাহী", unlocked: false, unlock_cost: 72000, required_xp: 240, x: 0.24, y: 0.40, neighbors: ["chapainawabganj", "naogaon", "natore"] },
+      { id: "bogura", name_bn: "বগুড়া", division: "রাজশাহী", unlocked: false, unlock_cost: 60000, required_xp: 195, x: 0.34, y: 0.33, neighbors: ["joypurhat", "naogaon", "natore", "sirajganj", "gaibandha", "jamalpur"] },
+      { id: "chapainawabganj", name_bn: "চাঁপাইনবাবগঞ্জ", division: "রাজশাহী", unlocked: false, unlock_cost: 46000, required_xp: 135, x: 0.18, y: 0.38, neighbors: ["naogaon", "rajshahi"] },
+      { id: "joypurhat", name_bn: "জয়পুরহাট", division: "রাজশাহী", unlocked: false, unlock_cost: 43000, required_xp: 120, x: 0.32, y: 0.26, neighbors: ["dinajpur", "gaibandha", "bogura", "naogaon"] },
+      { id: "naogaon", name_bn: "নওগাঁ", division: "রাজশাহী", unlocked: false, unlock_cost: 49000, required_xp: 145, x: 0.28, y: 0.32, neighbors: ["chapainawabganj", "joypurhat", "bogura", "natore", "rajshahi"] },
+      { id: "natore", name_bn: "নাটোর", division: "রাজশাহী", unlocked: false, unlock_cost: 47000, required_xp: 140, x: 0.30, y: 0.38, neighbors: ["rajshahi", "naogaon", "bogura", "sirajganj", "pabna"] },
+      { id: "pabna", name_bn: "পাবনা", division: "রাজশাহী", unlocked: false, unlock_cost: 52000, required_xp: 160, x: 0.32, y: 0.45, neighbors: ["natore", "sirajganj", "manikganj", "rajbari", "kushtia"] },
+      { id: "sirajganj", name_bn: "সিরাজগঞ্জ", division: "রাজশাহী", unlocked: false, unlock_cost: 53000, required_xp: 165, x: 0.38, y: 0.40, neighbors: ["bogura", "tangail", "manikganj", "pabna", "natore"] },
+
+      // Rangpur (8)
+      { id: "rangpur", name_bn: "রংপুর", division: "রংপুর", unlocked: false, unlock_cost: 66000, required_xp: 215, x: 0.30, y: 0.16, neighbors: ["panchagarh", "thakurgaon", "dinajpur", "nilphamari", "lalmonirhat", "kurigram", "gaibandha"] },
+      { id: "dinajpur", name_bn: "দিনাজপুর", division: "রংপুর", unlocked: false, unlock_cost: 54000, required_xp: 170, x: 0.24, y: 0.18, neighbors: ["panchagarh", "thakurgaon", "nilphamari", "rangpur", "gaibandha", "joypurhat"] },
+      { id: "gaibandha", name_bn: "গাইবান্ধা", division: "রংপুর", unlocked: false, unlock_cost: 44000, required_xp: 125, x: 0.36, y: 0.22, neighbors: ["rangpur", "kurigram", "jamalpur", "bogura", "joypurhat", "dinajpur"] },
+      { id: "kurigram", name_bn: "কুড়িগ্রাম", division: "رংপুর", unlocked: false, unlock_cost: 42000, required_xp: 115, x: 0.42, y: 0.18, neighbors: ["lalmonirhat", "rangpur", "gaibandha", "jamalpur"] },
+      { id: "lalmonirhat", name_bn: "লালমনিরহাট", division: "রংপুর", unlocked: false, unlock_cost: 41000, required_xp: 110, x: 0.36, y: 0.14, neighbors: ["nilphamari", "rangpur", "kurigram"] },
+      { id: "nilphamari", name_bn: "নীলফামারী", division: "রংপুর", unlocked: false, unlock_cost: 43000, required_xp: 120, x: 0.28, y: 0.12, neighbors: ["panchagarh", "dinajpur", "rangpur", "lalmonirhat"] },
+      { id: "panchagarh", name_bn: "পঞ্চগড়", division: "রংপুর", unlocked: false, unlock_cost: 48000, required_xp: 145, x: 0.20, y: 0.10, neighbors: ["thakurgaon", "dinajpur", "nilphamari"] },
+      { id: "thakurgaon", name_bn: "ঠাকুরগাঁও", division: "রংপুর", unlocked: false, unlock_cost: 42000, required_xp: 115, x: 0.16, y: 0.14, neighbors: ["panchagarh", "dinajpur"] },
+
+      // Khulna (10)
+      { id: "khulna", name_bn: "খুলনা", division: "খুলনা", unlocked: false, unlock_cost: 78000, required_xp: 260, x: 0.26, y: 0.70, neighbors: ["jessore", "narail", "bagerhat", "satkhira"] },
+      { id: "bagerhat", name_bn: "বাগেরহাট", division: "খুলনা", unlocked: false, unlock_cost: 55000, required_xp: 175, x: 0.32, y: 0.72, neighbors: ["khulna", "narail", "gopalganj", "pirojpur"] },
+      { id: "chuadanga", name_bn: "চুয়াডাঙ্গা", division: "খুলনা", unlocked: false, unlock_cost: 41000, required_xp: 110, x: 0.18, y: 0.58, neighbors: ["meherpur", "kushtia", "jhenaidah"] },
+      { id: "jessore", name_bn: "যশোর", division: "খুলনা", unlocked: false, unlock_cost: 62000, required_xp: 200, x: 0.22, y: 0.64, neighbors: ["satkhira", "khulna", "narail", "magura", "jhenaidah"] },
+      { id: "jhenaidah", name_bn: "ঝিনাইদহ", division: "খুলনা", unlocked: false, unlock_cost: 44000, required_xp: 125, x: 0.22, y: 0.56, neighbors: ["chuadanga", "kushtia", "rajbari", "magura", "jessore"] },
+      { id: "kushtia", name_bn: "কুষ্টিয়া", division: "খুলনা", unlocked: false, unlock_cost: 49000, required_xp: 145, x: 0.28, y: 0.52, neighbors: ["meherpur", "chuadanga", "jhenaidah", "rajbari", "pabna"] },
+      { id: "magura", name_bn: "মাগুরা", division: "খুলনা", unlocked: false, unlock_cost: 40000, required_xp: 105, x: 0.28, y: 0.59, neighbors: ["jhenaidah", "rajbari", "faridpur", "narail", "jessore"] },
+      { id: "meherpur", name_bn: "মেহেরপুর", division: "খুলনা", unlocked: false, unlock_cost: 38000, required_xp: 95, x: 0.14, y: 0.54, neighbors: ["kushtia", "chuadanga"] },
+      { id: "narail", name_bn: "নড়াইল", division: "খুলনা", unlocked: false, unlock_cost: 41000, required_xp: 110, x: 0.29, y: 0.65, neighbors: ["jessore", "magura", "gopalganj", "bagerhat", "khulna"] },
+      { id: "satkhira", name_bn: "সাতক্ষীরা", division: "খুলনা", unlocked: false, unlock_cost: 52000, required_xp: 160, x: 0.16, y: 0.72, neighbors: ["jessore", "khulna"] },
+
+      // Barishal (6)
+      { id: "barishal", name_bn: "বরিশাল", division: "বরিশাল", unlocked: false, unlock_cost: 68000, required_xp: 225, x: 0.48, y: 0.68, neighbors: ["shariatpur", "madaripur", "gopalganj", "pirojpur", "jhalokathi", "bhola", "patukhali"] },
+      { id: "barguna", name_bn: "বরগুনা", division: "বরিশাল", unlocked: false, unlock_cost: 46000, required_xp: 135, x: 0.44, y: 0.82, neighbors: ["pirojpur", "jhalokathi", "patukhali"] },
+      { id: "bhola", name_bn: "ভোলা", division: "বরিশাল", unlocked: false, unlock_cost: 52000, required_xp: 160, x: 0.56, y: 0.72, neighbors: ["barishal", "patukhali", "lakshmipur", "noakhali"] },
+      { id: "jhalokathi", name_bn: "ঝালকাঠি", division: "বরিশাল", unlocked: false, unlock_cost: 42000, required_xp: 115, x: 0.43, y: 0.76, neighbors: ["pirojpur", "barishal", "barguna", "patukhali"] },
+      { id: "patukhali", name_bn: "পটুয়াখালী", division: "বরিশাল", unlocked: false, unlock_cost: 50000, required_xp: 150, x: 0.49, y: 0.78, neighbors: ["barishal", "jhalokathi", "barguna", "bhola"] },
+      { id: "pirojpur", name_bn: "পিরোজপুর", division: "বরিশাল", unlocked: false, unlock_cost: 44000, required_xp: 125, x: 0.39, y: 0.73, neighbors: ["bagerhat", "gopalganj", "barishal", "jhalokathi", "barguna"] }
+    ];
+
+    // State Variables
+    let districts = JSON.parse(JSON.stringify(RAW_DISTRICTS));
+    let money = 15000;
+    let xp = 0;
+    let fuel = 100;
+    let currentCarId = 'axio';
+    let ownedCars = ['axio'];
+    let selectedDivision = DIVISION_ORDER[0];
+    let selectedDistrictId = null;
+    let activeMapMode = 'satellite'; // 'dark' | 'satellite'
+
+    // Camera/Pan State
+    let zoom = 1;
+    let panX = 0;
+    let panY = 0;
+    let isDragging = false;
+    let dragStartX = 0;
+    let dragStartY = 0;
+
+    // Canvas & Context
+    const canvas = document.getElementById('mapCanvas');
+    const ctx = canvas.getContext('2d');
+
+    // DOM Elements
+    const statMoney = document.getElementById('stat-money');
+    const statXp = document.getElementById('stat-xp');
+    const statFuel = document.getElementById('stat-fuel');
+    const divBar = document.getElementById('division-bar');
+    const subMapControls = document.getElementById('sub-map-controls');
+    const gpsBanner = document.getElementById('gps-banner');
+    const toast = document.getElementById('toast');
+
+    // Init App
+    window.addEventListener('DOMContentLoaded', () => {
+      loadGameProgress();
+      initDivisionTabs();
+      requestGPSLocation();
+      renderLoop();
+    });
+
+    function saveGameProgress() {
+      const data = { districts, money, xp, fuel, currentCarId, ownedCars };
+      localStorage.setItem('bd_taxy_simulator_data', JSON.stringify(data));
+      updateHUD();
+    }
+
+    function loadGameProgress() {
+      const saved = localStorage.getItem('bd_taxy_simulator_data');
+      if (saved) {
+        try {
+          const parsed = JSON.parse(saved);
+          if (parsed.districts) districts = parsed.districts;
+          if (typeof parsed.money === 'number') money = parsed.money;
+          if (typeof parsed.xp === 'number') xp = parsed.xp;
+          if (typeof parsed.fuel === 'number') fuel = parsed.fuel;
+          if (parsed.currentCarId) currentCarId = parsed.currentCarId;
+          if (parsed.ownedCars) ownedCars = parsed.ownedCars;
+        } catch(e) {
+          console.error("Corrupted local save, starting clean.");
+        }
+      }
+      updateHUD();
+    }
+
+    function updateHUD() {
+      statMoney.innerText = money.toLocaleString();
+      statXp.innerText = xp.toLocaleString();
+      statFuel.innerText = Math.round(fuel) + '%';
+    }
+
+    function showToast(msg) {
+      toast.innerText = msg;
+      toast.classList.add('show');
+      setTimeout(() => toast.classList.remove('show'), 3000);
+    }
+
+    // Initialize Divisions Bar
+    function initDivisionTabs() {
+      divBar.innerHTML = '';
+      DIVISION_ORDER.forEach(divName => {
+        const divDistricts = districts.filter(d => d.division === divName);
+        const unlockedCount = divDistricts.filter(d => d.unlocked).length;
+        const totalCount = divDistricts.length;
+        const isDivUnlocked = unlockedCount === totalCount;
+
+        const btn = document.createElement('button');
+        btn.className = `div-btn ${isDivUnlocked ? 'unlocked' : 'locked'} ${selectedDivision === divName ? 'active' : ''}`;
+        btn.innerText = `${divName} (${unlockedCount}/${totalCount})`;
+        btn.onclick = () => selectDivision(divName, unlockedCount === totalCount);
+        divBar.appendChild(btn);
+      });
+    }
+
+    function selectDivision(divName, isUnlocked) {
+      selectedDivision = divName;
+      if (!selectedDistrictId) {
+        // Automatically focus on the first district of that division
+        const first = districts.find(d => d.division === divName);
+        if (first) centerOnDistrict(first);
+      }
+      renderLoop();
+      initDivisionTabs();
+    }
+
+    // GPS & Location Lock
+    function requestGPSLocation() {
+      if ('geolocation' in navigator) {
+        gpsBanner.style.display = 'flex';
+        document.getElementById('gps-district-name').innerText = "অবস্থান নির্ণয় করা হচ্ছে...";
+        navigator.geolocation.getCurrentPosition(
+          pos => {
+            handleGPSCoords(pos.coords.latitude, pos.coords.longitude);
+          },
+          err => {
+            console.log("GPS Denied / Unavailable", err);
+            document.getElementById('gps-district-name').innerText = "অফলাইন মোড (ঢাকা ডিফল্ট)";
+            lockHomeDistrict('dhaka');
+          }
+        );
+      } else {
+        lockHomeDistrict('dhaka');
+      }
+    }
+
+    function handleGPSCoords(lat, lon) {
+      // Approximate map bounds conversion for Bangladesh
+      // Lat: 20.6 to 26.6, Long: 88.0 to 92.7
+      const normX = (lon - 88.0) / 4.7;
+      const normY = 1 - (lat - 20.6) / 6.0;
+
+      // Find closest district on map
+      let closest = districts[0];
+      let minDist = Infinity;
+      districts.forEach(d => {
+        const dx = d.x - normX;
+        const dy = d.y - normY;
+        const dist = Math.sqrt(dx*dx + dy*dy);
+        if (dist < minDist) {
+          minDist = dist;
+          closest = d;
+        }
+      });
+
+      if (closest) {
+        document.getElementById('gps-district-name').innerText = closest.name_bn;
+        lockHomeDistrict(closest.id);
+      }
+    }
+
+    function lockHomeDistrict(districtId) {
+      const target = districts.find(d => d.id === districtId);
+      if (target) {
+        target.unlocked = true;
+        selectedDistrictId = target.id;
+        selectedDivision = target.division;
+        centerOnDistrict(target);
+        saveGameProgress();
+        initDivisionTabs();
+      }
+    }
+
+    function centerMapOnHome() {
+      const home = districts.find(d => d.id === selectedDistrictId) || districts[0];
+      centerOnDistrict(home);
+    }
+
+    function centerOnDistrict(dist) {
+      zoom = 2.5; // Zoom into the district
+      panX = (canvas.width / 2) - (dist.x * canvas.width * zoom);
+      panY = (canvas.height / 2) - (dist.y * canvas.height * zoom);
+      renderLoop();
+    }
+
+    // Canvas Resize & Mouse Interaction
+    function resizeCanvas() {
+      canvas.width = window.innerWidth;
+      canvas.height = window.innerHeight;
+      renderLoop();
+    }
+
+    window.addEventListener('resize', resizeCanvas);
+
+    canvas.addEventListener('mousedown', e => {
+      isDragging = true;
+      dragStartX = e.clientX - panX;
+      dragStartY = e.clientY - panY;
+    });
+
+    window.addEventListener('mousemove', e => {
+      if(!isDragging) return;
+      panX = e.clientX - dragStartX;
+      panY = e.clientY - dragStartY;
+      renderLoop();
+    });
+
+    window.addEventListener('mouseup', () => {
+      isDragging = false;
+    });
+
+    // Handle Taps on Districts
+    canvas.addEventListener('click', e => {
+      if(isDragging) return; // Ignore drag clicks
+      const rect = canvas.getBoundingClientRect();
+      const clickX = (e.clientX - rect.left - panX) / zoom;
+      const clickY = (e.clientY - rect.top - panY) / zoom;
+
+      // Check click proximity to districts
+      districts.forEach(d => {
+        const dx = (d.x * canvas.width) - clickX;
+        const dy = (d.y * canvas.height) - clickY;
+        const distance = Math.sqrt(dx*dx + dy*dy);
+        
+        // Tap Hitbox (~35px radius)
+        if (distance < 35 / zoom) {
+          selectedDistrictId = d.id;
+          handleDistrictTap(d);
+        }
+      });
+    });
+
+    function handleDistrictTap(district) {
+      subMapControls.style.display = 'flex';
+      if (district.unlocked) {
+        openTripsModal(district);
+      } else {
+        showLockedDistrictModal(district);
+      }
+    }
+
+    function showLockedDistrictModal(district) {
+      // Check if any neighbor is unlocked
+      const canUnlock = district.neighbors.some(nId => {
+        const neighbor = districts.find(d => d.id === nId);
+        return neighbor && neighbor.unlocked;
+      });
+
+      if (!canUnlock) {
+        alert(`${district.name_bn} আনলক করতে প্রথমে এর যেকোনো একটি প্রতিবেশী জেলা আনলক থাকতে হবে।`);
+        return;
+      }
+
+      if (money < district.unlock_cost || xp < district.required_xp) {
+        alert(`প্রয়োজনীয় শর্তাবলী পূরণ হয়নি!\nআনলক খরচ: ${district.unlock_cost.toLocaleString()} টাকা (আপনার আছে: ${money.toLocaleString()})\nপ্রয়োজনীয় XP: ${district.required_xp} (আপনার আছে: ${xp})`);
+        return;
+      }
+
+      const confirmUnlock = confirm(`${district.name_bn} জেলাটি ${district.unlock_cost.toLocaleString()} টাকা দিয়ে আনলক করতে চান?`);
+      if (confirmUnlock) {
+        money -= district.unlock_cost;
+        xp += Math.round(district.required_xp * 0.2);
+        district.unlocked = true;
+        saveGameProgress();
+        initDivisionTabs();
+        handleDistrictTap(district);
+      }
+    }
+
+    // Satellite vs Dark Map Switch
+    function switchDistrictMapMode(mode) {
+      activeMapMode = mode;
+      document.getElementById('btn-dark').classList.toggle('active', mode === 'dark');
+      document.getElementById('btn-sat').classList.toggle('active', mode === 'satellite');
+      renderLoop();
+    }
+
+    // Garage Methods
+    function openGarage() {
+      const modal = document.getElementById('garageModal');
+      const container = document.getElementById('garage-list');
+      container.innerHTML = '';
+
+      CARS.forEach(car => {
+        const isOwned = ownedCars.includes(car.id);
+        const isCurrent = currentCarId === car.id;
+        const card = document.createElement('div');
+        card.className = `car-card ${isCurrent ? 'selected' : ''}`;
+
+        card.innerHTML = `
+          <div class="car-header">
+            <span class="car-name">${car.name}</span>
+            <span class="car-badge">${car.badge}</span>
+          </div>
+          <div class="car-specs">
+            <span>⚡ স্পিড: ${car.speed}x</span>
+            <span>⛽ ফুয়েল: -${car.fuelUse*100}%</span>
+            <span>💎 বোনাস: +${(car.bonus-1)*100}%</span>
+          </div>
+          <button class="car-btn ${isCurrent ? 'equip' : (isOwned ? 'equip' : 'buy')}" 
+            ${isCurrent ? 'disabled' : ''}
+            onclick="handleCarPurchaseOrEquip('${car.id}', ${car.price})">
+            ${isCurrent ? '✅ ব্যবহৃত হচ্ছে' : (isOwned ? ' equip ' : `কিনুন (${car.price.toLocaleString()} টাকা)`)}
+          </button>
+        `;
+        container.appendChild(card);
+      });
+
+      modal.style.display = 'flex';
+      renderLoop();
+    }
+
+    function closeGarage() {
+      document.getElementById('garageModal').style.display = 'none';
+      renderLoop();
+    }
+
+    function handleCarPurchaseOrEquip(carId, price) {
+      const isOwned = ownedCars.includes(carId);
+      if (!isOwned) {
+        if (money < price) {
+          alert('অপর্যাপ্ত ব্যালেন্স!');
+          return;
+        }
+        money -= price;
+        ownedCars.push(carId);
+      }
+      currentCarId = carId;
+      saveGameProgress();
+      openGarage(); // Refresh UI
+    }
+
+    // Trip Modals & Execution
+    function openTripsModal(district = null) {
+      if (!district) district = districts.find(d => d.id === selectedDistrictId) || districts[0];
+      
+      const modal = document.getElementById('tripModal');
+      const title = document.getElementById('trip-desc');
+      const info = document.getElementById('trip-info');
+
+      title.innerText = `${district.name_bn} জেলার অভ্যন্তরীণ রুটে যাত্রী পরিবহন:`;
+      
+      // Calculate realistic dynamic fare based on car and distance
+      const baseFare = 500 + Math.floor(Math.random() * 1500);
+      const activeCar = CARS.find(c => c.id === currentCarId);
+      const totalFare = Math.round(baseFare * activeCar.bonus);
+      const xpEarned = Math.round((totalFare / 100) * 1.5);
+
+      info.innerHTML = `
+        📍 রুটি: শহর টার্মিনাল ➔ হাইওয়ে চেকপয়েন্ট ➔ লোকাল মার্কেট<br>
+        🚗 বাহন: ${activeCar.name}<br>
+        💵 সম্ভাব্য ভাড়া: ${totalFare.toLocaleString()} টাকা<br>
+        ⚡ অর্জিত XP: +${xpEarned} XP
+      `;
+
+      modal.setAttribute('data-target-dist', district.id);
+      modal.style.display = 'flex';
+    }
+
+    function closeTripModal() {
+      document.getElementById('tripModal').style.display = 'none';
+      renderLoop();
+    }
+
+    function executeCurrentTrip() {
+      const distId = document.getElementById('tripModal').getAttribute('data-target-dist');
+      const activeCar = CARS.find(c => c.id === currentCarId);
+      
+      // Fuel Consumption
+      const fuelCost = 5 * activeCar.fuelUse;
+      if (fuel < fuelCost) {
+        if (confirm('ফুয়েল শেষ! রিফ্যুয়েল করতে ৫০০ টাকা লাগবে, চালিয়ে যাবেন?')) {
+          if (money < 500) { alert('অপর্যাপ্ত ব্যালেন্স!'); return; }
+          money -= 500;
+          fuel = 100;
+        } else return;
+      } else {
+        fuel -= fuelCost;
+      }
+
+      const rawFare = 500 + Math.floor(Math.random() * 1500);
+      const finalFare = Math.round(rawFare * activeCar.bonus);
+      const finalXp = Math.round((finalFare / 100) * 1.5);
+
+      money += finalFare;
+      xp += finalXp;
+
+      closeTripModal();
+      showToast(`সফল ট্রিপ! +${finalFare.toLocaleString()} টাকা ও +${finalXp} XP`);
+      saveGameProgress();
+      renderLoop();
+    }
+
+    // Canvas Render Engine
+    function renderLoop() {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      ctx.save();
+      ctx.translate(panX, panY);
+      ctx.scale(zoom, zoom);
+
+      // Draw Satellite vs Dark Map Ground
+      drawRegionalMapGround();
+
+      // Draw Roads Grid
+      drawRoadConnections();
+
+      // Draw Each District Node
+      districts.forEach(dist => {
+        const px = dist.x * canvas.width;
+        const py = dist.y * canvas.height;
+        
+        ctx.save();
+        ctx.translate(px, py);
+
+        // Halo/Glow around active district
+        if (dist.id === selectedDistrictId) {
+          ctx.beginPath();
+          ctx.arc(0, 0, 20, 0, Math.PI * 2);
+          ctx.fillStyle = 'rgba(108, 43, 217, 0.2)';
+          ctx.fill();
+        }
+
+        // Base Circle
+        ctx.beginPath();
+        ctx.arc(0, 0, dist.unlocked ? 10 : 8, 0, Math.PI * 2);
+        
+        if (dist.unlocked) {
+          ctx.fillStyle = dist.division === selectedDivision ? '#6C2BD9' : '#10B981';
+          ctx.shadowColor = '#6C2BD9';
+          ctx.shadowBlur = 12;
+        } else {
+          ctx.fillStyle = '#4B5563';
+          ctx.shadowBlur = 0;
+        }
+        ctx.fill();
+
+        // Border
+        ctx.strokeStyle = '#FFFFFF';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+
+        // District Label
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = dist.unlocked ? '#FFFFFF' : '#9CA3AF';
+        ctx.font = 'bold 12px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(dist.name_bn, 0, 24);
+
+        // Locked Badge
+        if (!dist.unlocked) {
+          ctx.font = '10px sans-serif';
+          ctx.fillStyle = '#EF4444';
+          ctx.fillText('🔒', 0, -15);
+        }
+
+        ctx.restore();
+      });
+
+      ctx.restore();
+    }
+
+    function drawRegionalMapGround() {
+      if (activeMapMode === 'satellite') {
+        // Pseudo-Satellite Terrain Shading
+        ctx.fillStyle = '#062E1A'; // Dark Forest Tone
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // Simulated Green Land Patches
+        ctx.fillStyle = '#0A4024';
+        ctx.beginPath();
+        ctx.roundRect(canvas.width * 0.1, canvas.height * 0.1, canvas.width * 0.8, canvas.height * 0.8, 50);
+        ctx.fill();
+
+        // Simulated Rivers (Jamuna/Padma/Meghna flows)
+        ctx.beginPath();
+        ctx.moveTo(canvas.width * 0.45, 0);
+        ctx.bezierCurveTo(canvas.width * 0.35, canvas.height * 0.5, canvas.width * 0.55, canvas.height * 0.7, canvas.width * 0.5, canvas.height);
+        ctx.strokeStyle = '#0284C7';
+        ctx.lineWidth = 14;
+        ctx.stroke();
+      } else {
+        // Dark Neon Canvas Grid
+        ctx.fillStyle = '#0B0B12';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+      }
+    }
+
+    function drawRoadConnections() {
+      ctx.strokeStyle = '#374151';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([6, 6]);
+
+      districts.forEach(dist => {
+        dist.neighbors.forEach(nId => {
+          const neighbor = districts.find(d => d.id === nId);
+          if (neighbor) {
+            ctx.beginPath();
+            ctx.moveTo(dist.x * canvas.width, dist.y * canvas.height);
+            ctx.lineTo(neighbor.x * canvas.width, neighbor.y * canvas.height);
+            ctx.stroke();
+          }
+        });
+      });
+
+      ctx.setLineDash([]);
+    }
+
+    // Helper: Reset Progress for testing
+    function resetGame() {
+      if (confirm('সমস্ত ডেটা রিলিজ করে নতুন করে শুরু করতে চান?')) {
+        localStorage.removeItem('bd_taxy_simulator_data');
+        location.reload();
+      }
+    }
+  </script>
+</body>
+</html>
